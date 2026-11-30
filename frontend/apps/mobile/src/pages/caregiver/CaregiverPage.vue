@@ -24,7 +24,7 @@ import {
 import FeedbackState from '../../components/FeedbackState.vue'
 import { elderWorkbench } from './elder-workbench'
 import { personalWork } from '../../../../../packages/shared/src/workflow/care-worklist'
-import { taskPrimaryLabel, taskTime } from '../../composables/task-presentation'
+import { taskPrimaryLabel, taskTime } from '@hulao/shared/task-presentation'
 const tasks = useTasks()
 const elders = useElders()
 const worklist = useCareWorklist()

@@ -22,7 +22,7 @@ import {
 import TaskActionDialog from '../../components/TaskActionDialog.vue'
 import QueryFeedback from '../../components/QueryFeedback.vue'
 import StatusLabel from '../../components/StatusLabel.vue'
-import { taskPrimaryLabel, taskTime } from '../../composables/task-presentation'
+import { taskPrimaryLabel, taskTime } from '@hulao/shared/task-presentation'
 const tasks = useTasks()
 const elders = useElders()
 const elderMap = computed(

@@ -1,13 +1,18 @@
-import { computed, onScopeDispose, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import {
   deleteLocalDrafts,
   listLocalDrafts,
   subscribeDraftDeletions,
   storageFailure,
   type LocalDraftRow,
-} from '@hulao/shared'
-import { accountKey, mode, localDraftsClearing } from '../services/data'
-export function useLocalDraftManager() {
+} from './draft-management'
+import type { AppMode } from './session'
+
+export function useLocalDraftManager(
+  mode: AppMode,
+  accountKey: Readonly<Ref<string>>,
+  localDraftsClearing: Ref<boolean>,
+) {
   const open = ref(false)
   const rows = ref<LocalDraftRow[]>([])
   const selected = ref<string[]>([])

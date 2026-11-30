@@ -15,6 +15,9 @@
       "types": "./src/index.ts",
       "import": "./src/index.ts"
     },
+    "./task-action": "./src/use-task-action.ts",
+    "./local-draft-manager": "./src/use-local-draft-manager.ts",
+    "./task-presentation": "./src/task-presentation.ts",
     "./workflow": "./src/workflow/WorkflowPanel.vue",
     "./workflow-journals": "./src/workflow/WorkflowJournals.vue",
     "./task-care-context": "./src/workflow/TaskCareContext.vue",

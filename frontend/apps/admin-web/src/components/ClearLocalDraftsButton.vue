@@ -6,7 +6,8 @@ import { useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { Files } from 'lucide-vue-next'
 import type { LocalDraftRow } from '@hulao/shared'
-import { useLocalDraftManager } from '../composables/useLocalDraftManager'
+import { useLocalDraftManager } from '@hulao/shared/local-draft-manager'
+import { mode, accountKey, localDraftsClearing } from '../services/data'
 const router = useRouter()
 const preview = ref<LocalDraftRow>()
 const {
@@ -29,7 +30,7 @@ const {
   refresh,
   toggleAll,
   remove,
-} = useLocalDraftManager()
+} = useLocalDraftManager(mode, accountKey, localDraftsClearing)
 defineExpose({
   show: () => {
     open.value = true

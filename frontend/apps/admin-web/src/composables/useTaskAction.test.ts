@@ -26,16 +26,22 @@ vi.mock('../services/data', () => ({
   refreshData: mocks.refresh,
   useTasks: () => ({ data: mocks.tasks, error: mocks.taskError }),
 }))
-vi.mock('@hulao/shared', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@hulao/shared')>()),
+vi.mock('../../../../packages/shared/src/working-storage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../packages/shared/src/working-storage')>()),
   saveTaskEditor: mocks.save,
   loadTaskEditor: mocks.load,
-  claimWriteAttempt: mocks.claim,
-  finishWriteAttempt: mocks.finish,
   hasWriteAttempt: vi.fn().mockResolvedValue(false),
   writeWorkingJournal: vi.fn(),
   clearWorkingJournal: vi.fn(),
   rememberTaskDraft: vi.fn(),
+}))
+vi.mock('../../../../packages/shared/src/storage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../packages/shared/src/storage')>()),
+  claimWriteAttempt: mocks.claim,
+  finishWriteAttempt: mocks.finish,
+}))
+vi.mock('../../../../packages/shared/src/draft-management', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../packages/shared/src/draft-management')>()),
   subscribeDraftDeletions: () => () => {},
 }))
 import { useTaskAction } from './useTaskAction'

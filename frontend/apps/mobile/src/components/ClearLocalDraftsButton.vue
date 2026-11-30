@@ -6,7 +6,8 @@ import { Files } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog } from 'vant'
 import type { LocalDraftRow } from '@hulao/shared'
-import { useLocalDraftManager } from '../composables/useLocalDraftManager'
+import { useLocalDraftManager } from '@hulao/shared/local-draft-manager'
+import { mode, accountKey, localDraftsClearing } from '../services/data'
 const router = useRouter()
 const preview = ref<LocalDraftRow>()
 const {
@@ -29,7 +30,7 @@ const {
   refresh,
   toggleAll,
   remove,
-} = useLocalDraftManager()
+} = useLocalDraftManager(mode, accountKey, localDraftsClearing)
 async function confirmDelete(targets: LocalDraftRow[]) {
   try {
     await showConfirmDialog({
