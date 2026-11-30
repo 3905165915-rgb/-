@@ -181,8 +181,8 @@ try {
   await scenario(
     '远期班次排第一仍默认当前班，接班自动选下一班；不显示英文编号或其他班任务',
     async ({ page, writes }) => {
-      assert.equal(await page.getByLabel('交出班次').inputValue(), 'current')
-      assert.equal(await page.getByLabel('接入班次').inputValue(), 'next')
+      assert.match(await page.getByLabel('交出班次').innerText(), /^当前班/)
+      assert.match(await page.getByLabel('接入班次').innerText(), /^下一班/)
       const pending = page.getByRole('region', { name: '待接续任务' })
       assert.match(await pending.innerText(), /王爷爷.*护理员.*已逾期/s)
       assert.doesNotMatch(
@@ -205,6 +205,9 @@ try {
         1,
       )
       assert.equal(writes.at(-1).body.approve_ai_summary, true)
+      const draft = writes.find((row) => row.path === '/handovers')
+      assert.equal(draft?.body.source_shift_id, 'current')
+      assert.equal(draft?.body.target_shift_id, 'next')
       await page.getByRole('button', { name: '开始下一次交班' }).waitFor()
       assert.equal(
         await page.evaluate(
@@ -225,7 +228,8 @@ try {
         await page.getByLabel('交班内容', { exact: true }).inputValue(),
         '王爷爷今天想自行决定午休时间。',
       )
-      assert.equal(await page.getByLabel('交出班次').inputValue(), 'current')
+      assert.match(await page.getByLabel('交出班次').innerText(), /^当前班/)
+      assert.match(await page.getByLabel('接入班次').innerText(), /^下一班/)
       await page
         .getByRole('button', { name: '分析并核对', exact: true })
         .click()
