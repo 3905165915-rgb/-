@@ -1,5 +1,4 @@
 """One-snapshot charts and drill-down rows, with explicit time/denominator rules."""
-from collections import Counter
 from datetime import timedelta
 
 from app.services.report_service import bounds, stamp, ratio
@@ -18,9 +17,12 @@ def _task_status(row, instant):
 
 
 def _group(rows, field):
-    counts = Counter(row.get(field) or 'unclassified' for row in rows)
-    return [{'key': key, 'count': count, 'ids': [r['id'] for r in rows if (r.get(field) or 'unclassified') == key]}
-            for key, count in sorted(counts.items())]
+    ids_by_key = {}
+    for row in rows:
+        key = row.get(field) or 'unclassified'
+        ids_by_key.setdefault(key, []).append(row['id'])
+    return [{'key': key, 'count': len(ids), 'ids': ids}
+            for key, ids in sorted(ids_by_key.items())]
 
 
 def _build(data, start, end, instant, elder_id=None, shift_id=None, status=None):
