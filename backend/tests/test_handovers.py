@@ -1,3 +1,6 @@
+from app.services import handover_service
+
+
 def shifts(api):
     client, _, headers = api
     first = client.post('/api/v1/shifts', json={
@@ -16,6 +19,38 @@ def prepare(api, manual_payload):
     record = client.post('/api/v1/records/manual', json={**manual_payload, 'shift_id': source['id']}, headers=headers()).json()
     handover = client.post('/api/v1/handovers', json={'source_shift_id': source['id'], 'target_shift_id': target['id']}, headers=headers()).json()
     return source, target, record, handover
+
+
+def test_rebuild_uses_each_check_once_for_text_and_snapshot(monkeypatch):
+    task = {'id': 'task', 'elder_id': 'E1', 'shift_id': 'S1', 'title': '陪同走动',
+            'status': 'pending', 'condition': '行动前核验', 'source_plan_id': 'P1'}
+    handover = {'id': 'handover', 'source_shift_id': 'S1', 'revision': 1}
+    data = {'users': [{'id': 'staff', 'display_name': '护理员'}],
+            'care_records': [], 'care_tasks': [task], 'handover_items': []}
+    checks = {'condition': {'state': 'met', 'checker_id': 'staff'}, 'plan': {'ready': False}}
+    calls = []
+    at = '2026-10-19T00:00:00Z'
+
+    def condition_check(snapshot, row, at):
+        calls.append(('condition', at))
+        return checks['condition']
+
+    def plan_check(snapshot, row, at):
+        calls.append(('plan', at))
+        return checks['plan']
+
+    monkeypatch.setattr(handover_service, 'now', lambda: at)
+    monkeypatch.setattr(handover_service.task_condition_service, 'state_from_data', condition_check)
+    monkeypatch.setattr(handover_service.plan_service, 'task_state', plan_check)
+    handover_service.rebuild(data, handover)
+    item, = data['handover_items']
+    assert calls == [('condition', at), ('plan', at)]
+    assert item['source_id'] == 'task'
+    assert item['condition_check'] == checks['condition']
+    assert item['plan_check'] == checks['plan']
+    condition_label = handover_service.task_condition_service.STATE_LABELS['met']
+    assert f'条件核验：{condition_label}；核验人：护理员' in item['detail']
+    assert '计划依据：需主管复核' in item['detail']
 
 
 def test_cross_midnight_handover_keeps_same_task_and_timeline(api, manual_payload):
