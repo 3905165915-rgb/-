@@ -75,6 +75,50 @@ def test_candidate_needs_management_confirmation_before_scene_use(api, memory_pa
     assert client.get(f'/api/v1/memories/{item["id"]}/history', headers=headers('family')).status_code == 403
 
 
+def test_batch_views_read_history_once_and_keep_each_review_boundary():
+    class CountedEvents(list):
+        scans = 0
+
+        def __iter__(self):
+            self.scans += 1
+            return super().__iter__()
+
+    data = copy.deepcopy(EMPTY_STORE)
+    at = '2026-10-26T04:00:00Z'
+    data['elders'] = [{'id': 'E1', 'status': 'active'}]
+    data['care_records'] = [
+        {'id': 'current', 'elder_id': 'E1', 'revision': 1, 'status': 'confirmed', 'observations': ['本人意愿']},
+        {'id': 'earlier_refusal', 'elder_id': 'E1', 'revision': 1},
+        {'id': 'corrected', 'elder_id': 'E1', 'revision': 2},
+    ]
+    source = {'record_id': 'current', 'revision': 1, 'field': 'observations',
+              'snapshot_text': '本人意愿', 'quote': '本人意愿'}
+    template = {'elder_id': 'E1', 'source': source, 'status': 'confirmed', 'category': 'stable_preference',
+                'valid_from': '2026-10-25T04:00:00Z', 'expires_at': None, 'review_due_at': at}
+
+    def event(memory_id, action, **fields):
+        return {'object_id': memory_id, 'action': action, 'created_at': at, **fields}
+
+    def refusal(memory_id, record_id):
+        return event(memory_id, 'report_memory_refusal', refusal_source={'record_id': record_id, 'revision': 1})
+
+    data['audit_logs'] = [
+        refusal('A', 'earlier_refusal'), event('B', 'revise_memory'), event('unrelated', 'memory_keep'),
+        event('A', 'memory_keep'), refusal('B', 'corrected'), refusal('A', 'current'),
+        refusal('B', 'current'), refusal('B', 'current'),
+    ]
+    items = [{**template, 'id': memory_id} for memory_id in ('B', 'A')]
+    expected = [memory_service._view(data, item, at) for item in items]
+    data['audit_logs'] = CountedEvents(data['audit_logs'])
+
+    actual = list(memory_service.iter_views_from_data(data, iter(items), at))
+    assert data['audit_logs'].scans == 1
+    assert actual == expected
+    assert [(row['id'], row['review_reasons'], row['refusal_count']) for row in actual] == [
+        ('B', ['review_due'], 1), ('A', [], 1),
+    ]
+
+
 @pytest.mark.parametrize('change,code', [
     ({'source_quote': '老人从来都不喜欢活动'}, 422),
     ({'source_revision': 2}, 409),

@@ -108,18 +108,18 @@ def _build(data, start, end, instant, elder_id=None, shift_id=None, status=None)
             metric_at=row['occurred_at'], assigned_to=rect.get('assigned_to') if rect else None,
             due_at=rect.get('due_at') if rect else None, rectification_id=rect['id'] if rect else None))
 
-    from app.services.memory_service import _view as memory_view
+    from app.services.memory_service import iter_views_from_data
+    memory_rows = (row for row in data['care_memories']
+                   if matches(row, record_shifts.get(row.get('source', {}).get('record_id')))
+                   and within(row['created_at']))
     memories = []
-    for row in data['care_memories']:
-        source_shift = record_shifts.get(row.get('source', {}).get('record_id'))
-        if matches(row, source_shift) and within(row['created_at']):
-            view = memory_view(data, row, at=instant.isoformat())
-            state = ('review_due' if row['status'] == 'confirmed' and view['review_state'] == 'pending'
-                     else 'effective' if view['effective'] else row['status'])
-            if status is None or status == state:
-                memories.append(brief(row, 'memory', status=state, effective=view['effective'],
-                                      review_state=view['review_state'], source_id=row['source']['record_id'],
-                                      metric_at=row['created_at']))
+    for view in iter_views_from_data(data, memory_rows, at=instant.isoformat()):
+        state = ('review_due' if view['status'] == 'confirmed' and view['review_state'] == 'pending'
+                 else 'effective' if view['effective'] else view['status'])
+        if status is None or status == state:
+            memories.append(brief(view, 'memory', status=state, effective=view['effective'],
+                                  review_state=view['review_state'], source_id=view['source']['record_id'],
+                                  metric_at=view['created_at']))
     # Candidate counts come only from the newest longitudinal report per elder.
     latest = {}
     for report in data['elder_impressions']:
