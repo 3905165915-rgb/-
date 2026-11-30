@@ -56,6 +56,44 @@ def test_dashboard_management_only_and_safety_classification_is_manual(api):
     assert client.get('/api/v1/reports/dashboard', params=params, headers=headers('manager')).status_code == 422
 
 
+def test_trend_uses_beijing_day_boundaries_and_counts_only_reached_plan_rows(api, monkeypatch):
+    from app.services import dashboard_service
+
+    instant = '2026-10-26T03:00:00Z'
+    monkeypatch.setattr(dashboard_service, 'now', lambda: instant)
+
+    def plan_task(task_id, scheduled, status, **fields):
+        return {'id': task_id, 'elder_id': 'E1', 'status': status,
+                'occurrence_key': task_id, 'created_at': instant,
+                'scheduled_at': scheduled, **fields}
+
+    def seed(data):
+        data['care_tasks'] = [
+            plan_task('at_midnight', '2026-10-25T16:00:00Z', 'completed',
+                      completed_at='2026-10-25T16:15:00Z', due_at='2026-10-26T00:15:00+08:00'),
+            plan_task('not_done', '2026-10-26T00:30:00+08:00', 'not_done'),
+            plan_task('before_midnight', '2026-10-26T00:59:59+09:00', 'completed',
+                      completed_at='unknown', due_at='2026-10-25T16:00:00Z'),
+            plan_task('future', '2026-10-26T12:00:00+08:00', 'pending'),
+            plan_task('end_exclusive', '2026-10-28T00:00:00+08:00', 'pending'),
+        ]
+
+    api[1].mutate(seed)
+    result = dashboard(api, start='2026-10-25', end='2026-10-28')
+    previous_day, today, empty_day = result['task_trend']
+    assert previous_day['ids'] == ['before_midnight']
+    assert previous_day['completion'] == {'numerator': 1, 'denominator': 1, 'ratio': 1.0}
+    assert previous_day['on_time'] == 0
+    assert today['ids'] == ['at_midnight', 'not_done']
+    assert today['completion'] == {'numerator': 1, 'denominator': 2, 'ratio': 0.5}
+    assert today['on_time'] == 1 and today['not_done'] == 1
+    assert empty_day['ids'] == [] and empty_day['completion']['ratio'] is None
+    assert result['excluded']['future_trend_task_rows'] == 1
+    assert [item['id'] for item in result['details']['tasks']['items']] == [
+        'at_midnight', 'not_done', 'before_midnight', 'future',
+    ]
+
+
 def test_previous_period_and_pending_queue_use_same_snapshot_without_risk_scores(api, monkeypatch):
     from app.services import dashboard_service
     from datetime import date
