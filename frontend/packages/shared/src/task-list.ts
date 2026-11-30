@@ -69,14 +69,20 @@ export function filterTasks(
           .toLowerCase()
           .includes(q)),
   )
-  if (!['due_asc', 'due_desc'].includes(filters.sort)) return filtered
-  return filtered.sort((a, b) => {
-    const left = taskDeadline(a.dueAt)
-    const right = taskDeadline(b.dueAt)
-    if (left === undefined && right !== undefined) return 1
-    if (right === undefined && left !== undefined) return -1
-    return left === undefined || right === undefined || left === right
-      ? a.id.localeCompare(b.id)
-      : (left - right) * (filters.sort === 'due_desc' ? -1 : 1)
-  })
+  if (filtered.length < 2 || !['due_asc', 'due_desc'].includes(filters.sort))
+    return filtered
+  const referenceTime = new Date()
+  const direction = filters.sort === 'due_desc' ? -1 : 1
+  return filtered
+    .map((task) => ({ task, deadline: taskDeadline(task.dueAt, referenceTime) }))
+    .sort((a, b) => {
+      const left = a.deadline
+      const right = b.deadline
+      if (left === undefined && right !== undefined) return 1
+      if (right === undefined && left !== undefined) return -1
+      return left === undefined || right === undefined || left === right
+        ? a.task.id.localeCompare(b.task.id)
+        : (left - right) * direction
+    })
+    .map(({ task }) => task)
 }

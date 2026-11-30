@@ -15,6 +15,7 @@
       "types": "./src/index.ts",
       "import": "./src/index.ts"
     },
+    "./auth-session": "./src/auth-session.ts",
     "./task-action": "./src/use-task-action.ts",
     "./local-draft-manager": "./src/use-local-draft-manager.ts",
     "./task-presentation": "./src/task-presentation.ts",

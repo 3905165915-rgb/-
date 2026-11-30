@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
   filterTasks,
   emptyTaskFilters,
@@ -73,5 +73,22 @@ describe('local task filtering', () => {
     expect(taskDeadline('今天 24:00', today)).toBeUndefined()
     expect(taskDeadline('2026-02-30T12:00:00+08:00')).toBeUndefined()
     expect(taskDeadline('待确认期限')).toBeUndefined()
+  })
+  it('orders relative and absolute deadlines in the same Beijing calendar day', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-10-19T16:01:00Z'))
+      const rows = [
+        task('placeholder', '待确认期限'),
+        task('relative', '今天 09:00'),
+        task('absolute', '2026-10-20T01:00:00Z'),
+        task('previous', '昨天 23:59'),
+      ]
+      const sorted = filterTasks(rows, { ...emptyTaskFilters(), sort: 'due_asc' })
+      expect(sorted).toEqual([rows[3], rows[2], rows[1], rows[0]])
+      expect(sorted[0]).toBe(rows[3])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
