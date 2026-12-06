@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
+import { loginLocalDemo } from './login.mjs'
+import { chooseOption } from './choose-option.mjs'
 
 const base = process.env.DEMO_URL ?? 'http://127.0.0.1:5175'
 const output = resolve(process.env.UI_OUTPUT ?? 'test-results/ui')
@@ -70,19 +72,10 @@ async function capture(page, name) {
 
 async function login(page, app, role) {
   await page.goto(`${base}/${app}/login`)
-  const labels = {
-    caregiver: '护理员',
-    supervisor: '护士 / 主管',
-    admin: '管理员',
-    family: '家属',
-  }
-  await page
-    .getByRole('button', {
-      name: new RegExp(
-        labels[role || (app === 'mobile' ? 'caregiver' : 'supervisor')],
-      ),
-    })
-    .click()
+  await loginLocalDemo(
+    page,
+    role || (app === 'mobile' ? 'caregiver' : 'supervisor'),
+  )
   await page
     .locator(app === 'mobile' ? '.mobile-header' : '.admin-sidebar')
     .waitFor()
@@ -91,7 +84,7 @@ async function login(page, app, role) {
 try {
   await test('两端登录与实际图标加载', async () => {
     await login(mobile, 'mobile', 'caregiver')
-    await login(admin, 'admin')
+    await login(admin, 'admin', 'admin')
     await mobile.locator('.task-row').first().waitFor()
     await admin.locator('h1').waitFor()
     assert.ok((await mobile.locator('svg.lucide').count()) > 0)
@@ -126,15 +119,13 @@ try {
       await noOverflow(mobile)
       await capture(mobile, `mobile-filters-${width}`)
       if (width === 390) {
-        await mobile
-          .getByRole('combobox', { name: '班次', exact: true })
-          .selectOption('早班')
+        const shift = mobile.getByRole('combobox', { name: '班次', exact: true })
+        const status = mobile.getByRole('combobox', { name: '状态', exact: true })
+        await chooseOption(shift, '早班')
         await mobile.waitForURL(
           (url) => url.searchParams.get('shift') === '早班',
         )
-        await mobile
-          .getByRole('combobox', { name: '状态', exact: true })
-          .selectOption('cancelled')
+        await chooseOption(status, '已取消')
         await mobile.waitForURL(
           (url) => url.searchParams.get('status') === 'cancelled',
         )
@@ -146,18 +137,8 @@ try {
         await mobile
           .getByRole('button', { name: '高级筛选', exact: true })
           .click()
-        assert.equal(
-          await mobile
-            .getByRole('combobox', { name: '班次', exact: true })
-            .inputValue(),
-          '早班',
-        )
-        assert.equal(
-          await mobile
-            .getByRole('combobox', { name: '状态', exact: true })
-            .inputValue(),
-          'cancelled',
-        )
+        assert.match(await shift.innerText(), /早班/)
+        assert.match(await status.innerText(), /已取消/)
         await mobile.getByRole('button', { name: '重置', exact: true }).click()
         await mobile.waitForURL(
           (url) =>
@@ -218,9 +199,7 @@ try {
           await mobile
             .getByRole('button', { name: '筛选延续事项', exact: true })
             .click()
-          await mobile
-            .getByRole('combobox', { name: '来源班次', exact: true })
-            .selectOption('早班')
+          await chooseOption(mobile.getByRole('combobox', { name: '来源班次', exact: true }), '早班')
           await mobile
             .getByRole('button', { name: '重置筛选', exact: true })
             .click()
@@ -347,7 +326,8 @@ try {
       'demo',
     ]) {
       await admin.goto(`${base}/admin/${route}`)
-      await admin.locator('h1').waitFor()
+      await admin.waitForURL(`${base}/admin/${route}`)
+      await admin.locator('main h1, main h2').first().waitFor()
       await noOverflow(admin)
       await capture(admin, `admin-${route}-1024`)
     }

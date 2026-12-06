@@ -22,7 +22,6 @@ HTTP_MESSAGES = {
     'Elder not found': ('elder_not_found', STATUS_MESSAGES[404]),
     'Not found': ('not_found', STATUS_MESSAGES[404]),
     'Not Found': ('not_found', STATUS_MESSAGES[404]),
-    'Demo role unavailable': ('demo_role_unavailable', '演示身份不可用，请使用现有账号登录。'),
     'AI unavailable or output invalid; use manual summary': ('summary_generation_unavailable', '交班整理暂不可用，请手工填写摘要。'),
     'AI unavailable or output invalid; retry with include_ai=false': ('quality_ai_unavailable', '辅助检查暂不可用，可继续规则检查。'),
     '个人特性整理暂未完成，已确认资料和原文仍然保留。': ('trait_generation_unavailable', '个人特性整理暂未完成，已确认资料和原文仍然保留。'),

@@ -1,5 +1,5 @@
 import { defineConfig, mergeConfig } from 'vite'
-import twoAppConfig from './vite.demo.config'
+import { twoAppConfig } from './vite.demo.config'
 
 // Isolated browser-contract tests intercept every API call with synthetic data.
 export default mergeConfig(

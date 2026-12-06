@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
+import { loginLocalDemo } from './login.mjs'
+import { chooseOption } from './choose-option.mjs'
 const base = process.env.DEMO_URL ?? 'http://127.0.0.1:5175'
 const output = resolve(process.env.TEST_OUTPUT ?? 'test-results')
 await mkdir(output, { recursive: true })
@@ -48,11 +50,7 @@ async function test(name, run) {
 }
 async function login(target, app = 'mobile') {
   await target.goto(`${base}/${app}/login`)
-  await target
-    .getByRole('button', {
-      name: app === 'mobile' ? /护理员/ : /护士 \/ 主管/,
-    })
-    .click()
+  await loginLocalDemo(target, app === 'mobile' ? 'caregiver' : 'supervisor')
 }
 async function noOverflow(target) {
   assert.equal(
@@ -595,7 +593,7 @@ try {
   await test('草稿管理界面可筛选，移动端布局无溢出', async () => {
     await page.getByRole('button', { name: '本机草稿', exact: true }).click()
     await page.locator('.draft-row').first().waitFor()
-    await page.locator('.draft-popup select').first().selectOption('任务')
+    await chooseOption(page.locator('.draft-popup').getByRole('combobox', { name: '类型', exact: true }), '任务')
     await page.getByRole('searchbox', {name:'搜索草稿内容或编号', exact:true}).fill('本窗口需要另存')
     await page
       .locator('.draft-popup')

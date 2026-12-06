@@ -29,6 +29,40 @@ function withResponse(data: unknown, status = 200) {
   return api
 }
 describe('existing API contracts', () => {
+  it('clears only the authenticated session that received a 401', async () => {
+    let token = 'old-token'
+    const removeItem = vi.fn()
+    const dispatchEvent = vi.fn()
+    vi.stubGlobal('sessionStorage', {
+      getItem: () => JSON.stringify({ mode: 'api', accountKey: 'staff', role: 'caregiver', accessToken: token }),
+      removeItem,
+    })
+    vi.stubGlobal('window', { dispatchEvent })
+
+    const api = createApi('/api')
+    api.client.defaults.adapter = async config => {
+      if (config.url === '/auth/login') {
+        expect(config.headers.Authorization).toBeUndefined()
+      } else if (token === 'old-token') {
+        expect(config.headers.Authorization).toBe('Bearer old-token')
+        token = 'new-token'
+      } else {
+        expect(config.headers.Authorization).toBe('Bearer new-token')
+      }
+      throw new AxiosError('unauthorized', 'ERR_BAD_REQUEST', config, undefined, {
+        data: {}, status: 401, statusText: 'Unauthorized', headers: {}, config,
+      })
+    }
+
+    await expect(api.login({ username: 'staff', password: 'wrong' })).rejects.toMatchObject({ status: 401 })
+    await expect(api.elders()).rejects.toMatchObject({ status: 401 })
+    expect(removeItem).not.toHaveBeenCalled()
+    expect(dispatchEvent).not.toHaveBeenCalled()
+    await expect(api.elders()).rejects.toMatchObject({ status: 401 })
+    expect(removeItem).toHaveBeenCalledWith('hulao:session:v2')
+    expect(dispatchEvent).toHaveBeenCalledOnce()
+  })
+
   it('accepts the minimal safe-render GET elders fixture used by live e2e', async () => {
     const rows = [
       { id: 'e-live', name: '测试老人', bedLabel: '101床', status: '入住' },

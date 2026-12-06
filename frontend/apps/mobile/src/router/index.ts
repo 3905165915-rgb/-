@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { canAccess, clearSession, readSession, type Role } from '@hulao/shared'
+import { canAccess, clearSession, readActiveSession, type Role } from '@hulao/shared'
 import { mode, session, queryClient } from '../services/data'
 import { homeForRole, internalRoles } from './access'
 
@@ -26,7 +26,7 @@ const router = createRouter({
       component: () => import('../layouts/MobileLayout.vue'),
       meta: { requiresAuth: true },
       children: [
-        { path: '', redirect: () => homeForRole(readSession()?.role ?? null) },
+        { path: '', redirect: () => homeForRole(readActiveSession(mode)?.role ?? null) },
         {
           path: 'caregiver',
           component: () => import('../pages/caregiver/CaregiverPage.vue'),
@@ -131,15 +131,9 @@ const router = createRouter({
   ],
 })
 router.beforeEach((to) => {
-  let current = readSession()
-  if (
-    !current ||
-    current.mode !== mode ||
-    !current.role ||
-    (mode === 'api' && !current.accessToken?.trim())
-  ) {
+  const current = readActiveSession(mode)
+  if (!current) {
     clearSession()
-    current = null
     queryClient.clear()
   }
   session.value = current

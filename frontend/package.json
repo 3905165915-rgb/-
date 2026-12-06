@@ -16,6 +16,7 @@
     "test:care-arrangement": "node e2e/care-arrangement.mjs",
     "dev:workflow": "vite --config vite.workflow.config.ts",
     "test:ui": "node e2e/ui.mjs",
+    "demo:accounts": "node scripts/create-demo-accounts.mjs",
     "dev:demo": "vite --config vite.demo.config.ts --mode demo --host 127.0.0.1 --port 5175 --strictPort",
     "build:demo": "vite build --config vite.demo.config.ts --mode demo",
     "preview:demo": "vite preview --config vite.demo.config.ts --host 127.0.0.1 --port 5175 --strictPort",

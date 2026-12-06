@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
+import { loginSyntheticRole } from './login.mjs'
 
 const base=process.env.PROFILE_WORKFLOW_URL || 'http://127.0.0.1:5180'
 assert.ok(['127.0.0.1','localhost'].includes(new URL(base).hostname),'Synthetic loopback environment required')
@@ -8,12 +9,7 @@ const output='test-results/care-changes'
 await mkdir(output,{recursive:true})
 const browser=await chromium.launch({headless:true,channel:'msedge'})
 const errors=[]
-async function login(role){
- const response=await fetch(base+'/api/v1/auth/demo-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role})})
- assert.equal(response.status,200)
- return response.json()
-}
-const admin=await login('admin')
+const admin=await loginSyntheticRole(base + '/api/v1', 'admin')
 async function api(path,method='GET',body){
  const response=await fetch(base+'/api/v1'+path,{method,headers:{Authorization:'Bearer '+admin.access_token,'Content-Type':'application/json','Idempotency-Key':'care-changes-'+crypto.randomUUID()},...(body?{body:JSON.stringify(body)}:{})})
  assert.ok(response.ok,path+' returned '+response.status)

@@ -1,5 +1,7 @@
 # 2026-10-26 演示身份入口
 
+本文记录当时的演示版本。当前源码统一使用账号密码登录，接口见 [登录约定](../docs/API.md#password-login)。
+
 ## 使用
 POST /api/v1/auth/demo-login
 请求：{"role": "caregiver"}；其他支持 supervisor / admin / family。

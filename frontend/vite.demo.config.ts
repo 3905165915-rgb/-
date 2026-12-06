@@ -1,7 +1,8 @@
 import { fileURLToPath, URL } from 'node:url'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, mergeConfig, type Plugin, type UserConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { adminElementPlus } from './build/admin-element-plus'
+import { demoAccountDefinitions } from './build/demo-account-verifiers'
 
 function appHistory(): Plugin {
   const middleware = (
@@ -28,20 +29,29 @@ function appHistory(): Plugin {
   }
 }
 
-export default defineConfig({
+export const twoAppConfig: UserConfig = {
   plugins: [appHistory(), vue(), adminElementPlus()],
   resolve: { dedupe: ['vue'] },
   define: {
-    'import.meta.env.VITE_APP_MODE': JSON.stringify('demo'),
     'import.meta.env.VITE_SAME_ORIGIN_DEMO': JSON.stringify('true'),
   },
   build: {
     outDir: 'dist-demo',
     rollupOptions: {
       input: {
+        root: fileURLToPath(new URL('./index.html', import.meta.url)),
         admin: fileURLToPath(new URL('./admin/index.html', import.meta.url)),
         mobile: fileURLToPath(new URL('./mobile/index.html', import.meta.url)),
       },
     },
   },
-})
+}
+
+export default defineConfig(() =>
+  mergeConfig(twoAppConfig, {
+    define: {
+      'import.meta.env.VITE_APP_MODE': JSON.stringify('demo'),
+      ...demoAccountDefinitions(true),
+    },
+  }),
+)

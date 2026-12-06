@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
+import { loginSyntheticRole } from './login.mjs'
 
 // Write tests may only run against isolated, synthetic data on loopback.
 const base=process.env.PROFILE_WORKFLOW_URL || 'http://127.0.0.1:5180'
@@ -10,9 +11,7 @@ const output='test-results/personal-impression'
 await mkdir(output,{recursive:true})
 const errors=[]
 async function open(role,width){
-  const response=await fetch(base+'/api/v1/auth/demo-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role})})
-  assert.equal(response.status,200)
-  const login=await response.json()
+  const login=await loginSyntheticRole(base + '/api/v1', role)
   const context=await browser.newContext({viewport:{width,height:900}})
   await context.addInitScript(login=>sessionStorage.setItem('hulao:session:v2',JSON.stringify({mode:'api',accountKey:'personal-impression-'+login.role,userId:login.user_id,role:login.role,accessToken:login.access_token})),login)
   const page=await context.newPage()

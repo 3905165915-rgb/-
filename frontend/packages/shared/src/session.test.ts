@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useAuthSession } from './auth-session'
 import {
   clearSession,
+  readActiveSession,
   readSession,
   saveSession,
   type AppMode,
@@ -55,12 +56,25 @@ describe('session isolation', () => {
     clearSession()
     expect(readSession()).toBeNull()
   })
+
+  it('requires password authentication when reopening an older demo session', () => {
+    const previous = {
+      mode: 'demo',
+      accountKey: 'demo-caregiver',
+      role: 'caregiver',
+    } as const
+    saveSession(previous)
+    expect(readActiveSession('demo')).toBeNull()
+    saveSession({ ...previous, demoPasswordVerified: true })
+    expect(readActiveSession('demo')?.accountKey).toBe('demo-caregiver')
+    expect(readActiveSession('api')).toBeNull()
+  })
 })
 
 describe('authentication session updates', () => {
   function setup(mode: AppMode) {
     const session = ref<FrontendSession | null>(null)
-    const gateway = { login: vi.fn(), demoLogin: vi.fn() }
+    const gateway = { login: vi.fn() }
     const stateAtCacheClear = vi.fn()
     const auth = useAuthSession({
       mode,
@@ -99,20 +113,19 @@ describe('authentication session updates', () => {
 
   it('preserves the session and cache when an API login receipt is rejected', async () => {
     const { auth, gateway, stateAtCacheClear } = setup('api')
-    gateway.demoLogin.mockResolvedValueOnce({
+    gateway.login.mockResolvedValueOnce({
       role: 'supervisor',
       access_token: 'synthetic-token',
     })
-    await auth.demoRoleLogin('supervisor')
-    expect(readSession()?.accountKey).toBe('照护主管')
+    await auth.login('manager', 'test-password')
     const current = readSession()
 
-    gateway.demoLogin.mockResolvedValueOnce({
-      role: 'admin',
-      access_token: 'wrong-role-token',
+    gateway.login.mockResolvedValueOnce({
+      role: 'unknown',
+      access_token: 'synthetic-token',
     })
-    await expect(auth.demoRoleLogin('supervisor')).rejects.toThrow(
-      '演示登录响应与所选身份不一致',
+    await expect(auth.login('staff', 'test-password')).rejects.toThrow(
+      '登录响应缺少有效角色',
     )
     gateway.login.mockResolvedValueOnce({ role: 'caregiver' })
     await expect(auth.login('staff', 'test-password')).rejects.toThrow(
@@ -123,15 +136,24 @@ describe('authentication session updates', () => {
     expect(stateAtCacheClear).toHaveBeenCalledTimes(1)
   })
 
-  it('creates an isolated local demo session without calling the gateway', async () => {
+  it('authenticates the local demo account before creating a session', async () => {
     const { auth, gateway, stateAtCacheClear } = setup('demo')
-    await auth.demoRoleLogin('caregiver')
-    const localSession = {
+    gateway.login.mockRejectedValueOnce(new Error('账号或密码不正确'))
+    await expect(auth.login('caregiver', 'wrong-password')).rejects.toThrow()
+    expect(readSession()).toBeNull()
+    expect(stateAtCacheClear).not.toHaveBeenCalled()
+
+    gateway.login.mockResolvedValueOnce({ role: 'caregiver' })
+    await auth.login('demo-caregiver', 'test-password')
+    expect(gateway.login).toHaveBeenLastCalledWith({
+      username: 'demo-caregiver',
+      password: 'test-password',
+    })
+    expect(readSession()).toEqual({
       mode: 'demo',
       accountKey: 'demo-caregiver',
       role: 'caregiver',
-    }
-    expect(gateway.demoLogin).not.toHaveBeenCalled()
-    expect(stateAtCacheClear).toHaveBeenCalledWith(localSession, localSession)
+      demoPasswordVerified: true,
+    })
   })
 })

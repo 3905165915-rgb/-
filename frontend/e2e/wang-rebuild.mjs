@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
+import { loginLocalDemo } from './login.mjs'
 const base = process.env.DEMO_URL || 'http://127.0.0.1:5175'
 const output = resolve('test-results/wang-rebuild')
 await mkdir(output, { recursive: true })
@@ -28,13 +29,7 @@ async function login(app, role) {
   const page = await context.newPage()
   if (app === 'admin') await page.setViewportSize({ width: 1440, height: 960 })
   await page.goto(`${base}/${app}/login`)
-  const labels = {
-    caregiver: '护理员',
-    supervisor: '护士 / 主管',
-    admin: '管理员',
-    family: '家属',
-  }
-  await page.getByRole('button', { name: new RegExp(labels[role]) }).click()
+  await loginLocalDemo(page, role)
   await page
     .locator(app === 'mobile' ? '.mobile-header' : '.admin-sidebar')
     .waitFor()

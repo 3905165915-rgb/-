@@ -1,5 +1,5 @@
 import { loadDemoState, updateDemoState, type DemoStateV2 } from './demo-store'
-import { readSession, type Role } from './session'
+import { readSession } from './session'
 import type { RecordDraft, Task } from './types'
 import type { RecordEditor } from './editor'
 import type { TaskEditor } from './task-editor'
@@ -7,6 +7,7 @@ import { validateTaskEditor } from './task-editor'
 import type { HandoverEditor } from './handover-editor'
 import { businessDay } from './business-time'
 import { offsetDemoDay } from './demo-sample'
+import { loginDemoAccount } from './demo-account-login'
 
 /**
  * Demo identifiers are deliberately short so they can be read during a live
@@ -253,19 +254,7 @@ export async function submitDemoHandover(editor: HandoverEditor) {
 export function createDemoApi() {
   return {
     async login(payload: { username: string; password: string }) {
-      const users: Record<string, Role> = {
-        admin: 'admin',
-        supervisor: 'supervisor',
-        caregiver: 'caregiver',
-        family: 'family',
-      }
-      const role = Object.hasOwn(users, payload.username)
-        ? users[payload.username]
-        : null
-      if (!role)
-        throw new Error(
-          '请选择演示身份：admin、supervisor、caregiver 或 family',
-        )
+      const role = await loginDemoAccount(payload.username, payload.password)
       return { access_token: 'demo-token', role }
     },
     async elders(_params?: Record<string, string | number>) {

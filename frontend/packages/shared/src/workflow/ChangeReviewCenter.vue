@@ -458,6 +458,10 @@ onBeforeUnmount(() => {
       </template>
     </section>
   </section>
+  <section v-else-if="scope.owner?.mode === 'demo'">
+    <h1>照护变化</h1>
+    <p role="status">连接服务器后，可查看照护变化并核对相关记录。</p>
+  </section>
 </template>
 <style scoped>
 .change-centre {

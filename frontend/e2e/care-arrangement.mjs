@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
+import { chooseOption } from './choose-option.mjs'
 
 // These are frontend contract tests, not evidence of a deployed backend.
 const base = process.env.WORKFLOW_URL || 'http://127.0.0.1:5217'
@@ -145,6 +146,16 @@ async function open({
     if (path === '/shifts') return respond([shift])
     if (path === '/tasks') return respond([task])
     if (path === '/tasks/' + task.id) return respond(task)
+    if (path === `/elders/${elder.id}/workspace`)
+      return respond({
+        elder,
+        current_care_available: true,
+        current_admission: { id: elder.current_admission_id, status: 'active' },
+        tasks: [task],
+        recent_records: [],
+        record_total: 0,
+        followups: { counts: { pending: 0, review: 0 } },
+      })
     if (path === `/elders/${elder.id}/care-guidance`)
       return respond({ elder_id: elder.id, items: guides })
     if (path === `/elders/${elder.id}/care-advice`)
@@ -258,9 +269,7 @@ try {
       await panel
         .getByLabel('服务内容', { exact: true })
         .fill('虚构：沟通放慢语速')
-      await panel
-        .getByLabel('适用场景', { exact: true })
-        .selectOption('communication')
+      await chooseOption(panel.getByLabel('适用场景', { exact: true }), '沟通时')
       await panel
         .getByLabel('照护提示', { exact: true })
         .fill('最后一句刷新后仍保留')
@@ -310,9 +319,9 @@ try {
     async ({ page, calls }) => {
       const panel = await arrangement(page)
       await panel.getByRole('button', { name: /^跟进任务/ }).click()
-      assert.equal(
-        await panel.getByLabel('负责人', { exact: true }).inputValue(),
-        '',
+      assert.match(
+        await panel.getByLabel('负责人', { exact: true }).innerText(),
+        /待分配/,
       )
       await panel
         .getByLabel('服务内容', { exact: true })
@@ -321,9 +330,7 @@ try {
         .getByLabel('执行要求', { exact: true })
         .fill('不应泄漏的任务字段')
       await panel.getByRole('button', { name: /^本次照护提醒/ }).click()
-      await panel
-        .getByLabel('本次发生在', { exact: true })
-        .selectOption('before_activity')
+      await chooseOption(panel.getByLabel('本次发生在', { exact: true }), '本次活动前')
       await panel
         .getByLabel('需要记录什么', { exact: true })
         .fill('实际询问与回应，想休息也是有效回应')
@@ -545,7 +552,7 @@ try {
           .count(),
         0,
       )
-      await page.getByRole('combobox', { name: /^照护场景/ }).selectOption('dining')
+      await chooseOption(page.getByRole('combobox', { name: /^照护场景/ }), '饮食')
       await panel.getByText('用餐提示', { exact: true }).waitFor()
       assert.equal(
         await panel.getByText(hint.title, { exact: true }).count(),
@@ -573,9 +580,7 @@ try {
       await panel
         .getByRole('button', { name: '记录本次回应', exact: true })
         .click()
-      await panel
-        .getByLabel('老人本次回应', { exact: true })
-        .selectOption('rest')
+      await chooseOption(panel.getByLabel('老人本次回应', { exact: true }), '想休息')
       await panel
         .getByLabel('实际询问与回应', { exact: true })
         .fill('虚构：已询问，老人表示想休息，尊重其本次选择。')
@@ -587,9 +592,9 @@ try {
         .waitFor()
       await page.reload()
       panel = guidance(page)
-      assert.equal(
-        await panel.getByLabel('老人本次回应', { exact: true }).inputValue(),
-        'rest',
+      assert.match(
+        await panel.getByLabel('老人本次回应', { exact: true }).innerText(),
+        /想休息/,
       )
       await panel
         .getByRole('button', { name: '核实上次提示操作', exact: true })

@@ -98,4 +98,8 @@ onBeforeUnmount(() => epoch++)
     </template>
     <p v-else-if="!loading && !error && !elderId">请选择老人，开始核对。</p>
   </section>
+  <section v-else-if="scope.owner?.mode === 'demo'">
+    <h1>双向核对</h1>
+    <p role="status">连接服务器后，可核对同一位老人的照护计划与实际记录。</p>
+  </section>
 </template>

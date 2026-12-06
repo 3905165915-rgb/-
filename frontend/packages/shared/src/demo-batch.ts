@@ -32,15 +32,16 @@ export function acceptDemoBatch(next: string | null | undefined) {
         )
         .map((key) => [key, store.getItem(key)] as const),
     }))
-    // Archive each storage in place before removing any active keys. In particular,
-    // session-only credentials must never be copied into localStorage.
+    // Persist drafts before clearing active entries. Credentials have no recovery use.
     const archiveKey =
       'care:server-batch-archive:' +
       encodeURIComponent(previous || 'initial') +
       ':' +
       Date.now()
-    for (const { store, entries } of snapshots)
-      if (entries.length) store.setItem(archiveKey, JSON.stringify(entries))
+    for (const { store, entries } of snapshots) {
+      const drafts = entries.filter(([key]) => key !== loginKey && key !== 'hulao:session')
+      if (drafts.length) store.setItem(archiveKey, JSON.stringify(drafts))
+    }
     for (const { store, entries } of snapshots)
       for (const [key] of entries) store.removeItem(key)
     localStorage.setItem(batchKey, next)
