@@ -485,7 +485,8 @@ def understanding(store, elder_id, user_id, role):
     data = store.read()
     access(data, elder_id, user_id, role)
     elder_name = find(data, 'elders', elder_id, 'elder_not_found').get('name')
-    memories = [memory_service._view(data, row) for row in data['care_memories'] if row['elder_id'] == elder_id]
+    items = (row for row in data['care_memories'] if row['elder_id'] == elder_id)
+    memories = list(memory_service.iter_views_from_data(data, items))
     reports = [r for r in data['elder_impressions'] if r['elder_id'] == elder_id
                and ('admission_id' not in r or r['admission_id'] == find(data, 'elders', elder_id, 'elder_not_found').get('current_admission_id'))]
     report = reports[-1] if reports else None

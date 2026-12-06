@@ -80,7 +80,7 @@ def _source_current(data, item):
     return source['snapshot_text'] in record['observations'] and source['quote'] in source['snapshot_text']
 
 
-def _view(data, item, at=None):
+def _view(data, item, at=None, *, events=None):
     at = at or now()
     instant = parse_time(at)
     current = _source_current(data, item)
@@ -99,7 +99,8 @@ def _view(data, item, at=None):
     if not elder or elder.get('status') == 'discharged':
         reasons.append('elder_inactive')
     review_reasons = []
-    events = [row for row in data['audit_logs'] if row['object_id'] == item['id']]
+    if events is None:
+        events = [row for row in data['audit_logs'] if row['object_id'] == item['id']]
     last_review = max((i for i, event in enumerate(events) if event['action'] in {
         'memory_confirm', 'memory_keep', 'memory_resume', 'revise_memory'}), default=-1)
     refusals = [event for event in events[last_review + 1:] if event['action'] == 'report_memory_refusal']
@@ -128,6 +129,22 @@ def _view(data, item, at=None):
                   review_due=due, refusal_count=count, review_triggered=count >= 3,
                   review_state='pending' if review_reasons else 'not_required', review_reasons=review_reasons)
     return result
+
+
+def iter_views_from_data(data, items, at=None):
+    rows = list(items)
+    if len(rows) < 2:
+        yield from (_view(data, row, at) for row in rows)
+        return
+
+    # Review rules use the stored order of events, even when their timestamps tie.
+    events_by_memory = {row['id']: [] for row in rows}
+    for event in data['audit_logs']:
+        events = events_by_memory.get(event['object_id'])
+        if events is not None:
+            events.append(event)
+    for row in rows:
+        yield _view(data, row, at, events=events_by_memory[row['id']])
 
 
 def _snapshot(item):
@@ -224,7 +241,8 @@ def listing(store, elder_id, status=None, scene=None, limit=100, offset=0):
     items = [row for row in data['care_memories'] if row['elder_id'] == elder_id
              and (status is None or row['status'] == status) and (scene is None or scene in row['scenes'])]
     at = now()
-    return [_view(data, row, at) for row in sorted(items, key=lambda row: (row['updated_at'], row['id']), reverse=True)[offset:offset+limit]]
+    page = sorted(items, key=lambda row: (row['updated_at'], row['id']), reverse=True)[offset:offset+limit]
+    return list(iter_views_from_data(data, page, at))
 
 
 def detail(store, memory_id):
@@ -247,8 +265,8 @@ def context(store, elder_id, scene):
 def context_from_data(data, elder_id, scene):
     find(data, 'elders', elder_id, 'elder_not_found')
     at = now()
-    memories = [_view(data, row, at) for row in data['care_memories']
-                if row['elder_id'] == elder_id and scene in row['scenes']]
+    items = (row for row in data['care_memories'] if row['elder_id'] == elder_id and scene in row['scenes'])
+    memories = iter_views_from_data(data, items, at)
     return {'elder_id': elder_id, 'scene': scene, 'as_of': at,
             'memories': sorted([row for row in memories if row['effective']], key=lambda row: row['id'])}
 

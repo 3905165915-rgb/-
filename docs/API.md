@@ -2,6 +2,11 @@
 
 All routes are under `/api/v1`. Staff routes must validate the active account, elder scope, current admission, and source revision on the server. A hidden frontend control is not an authorization check.
 
+## Password Login
+
+- `POST /auth/login` accepts `username` and `password`. The server checks the active account and returns its role and access token. An invalid account or password returns `401 invalid_credentials`.
+- The earlier `POST /auth/demo-login` route has been removed. Demo accounts on the server also use password login.
+
 ## Inline Care Records
 
 - `POST /elders/{elder_id}/record` persists a formal record, then analyzes that saved record in the same request. The response contains `record`, `analysis_status`, and `analysis`. AI failure does not roll back the record.

@@ -120,18 +120,19 @@ def rebuild(data, item):
     data['handover_items'] = [row for row in data['handover_items'] if row['handover_id'] != item['id']]
     for kind, rows in [('record', records), ('task', tasks)]:
         for row in rows:
+            condition_check = plan_check = None
             detail = '；'.join(row.get('observations', [])) if kind == 'record' else row['title']
             if kind == 'task':
                 detail += ''.join(f'；{label}：{row[field]}' for field, label in [('condition', '条件'), ('due_text', '原文时间'), ('due_at', '截止时间')]
                                   if row.get(field))
                 if row.get('condition'):
-                    checked = task_condition_service.state_from_data(data, row, at)
-                    checker = next((user for user in data['users'] if user['id'] == checked['checker_id']), None)
+                    condition_check = task_condition_service.state_from_data(data, row, at)
+                    checker = next((user for user in data['users'] if user['id'] == condition_check['checker_id']), None)
                     checker_name = checker.get('display_name', checker['id']) if checker else '待认领'
-                    detail += f'；条件核验：{task_condition_service.STATE_LABELS[checked["state"]]}；核验人：{checker_name}'
+                    detail += f'；条件核验：{task_condition_service.STATE_LABELS[condition_check["state"]]}；核验人：{checker_name}'
                 if row.get('source_plan_id'):
-                    state = plan_service.task_state(data, row, at)
-                    detail += '；计划依据：' + ('当前有效' if state['ready'] else '需主管复核')
+                    plan_check = plan_service.task_state(data, row, at)
+                    detail += '；计划依据：' + ('当前有效' if plan_check['ready'] else '需主管复核')
             data['handover_items'].append({
                 'id': identifier('HI'), 'handover_id': item['id'], 'kind': kind,
                 'elder_id': row['elder_id'], 'source_id': row['id'], 'source_revision': row.get('revision', 1),
@@ -139,8 +140,8 @@ def rebuild(data, item):
                 'clarifications': [], 'received_at': None, 'received_by': None,
                 'memory_references': copy.deepcopy(row.get('memory_references', [])) if kind == 'task' else [],
                 'condition_verification': copy.deepcopy(row.get('condition_verification')) if kind == 'task' else None,
-                'condition_check': task_condition_service.state_from_data(data, row, at) if kind == 'task' and row.get('condition') else None,
-                'plan_check': plan_service.task_state(data, row, at) if kind == 'task' and row.get('source_plan_id') else None,
+                'condition_check': condition_check,
+                'plan_check': plan_check,
                 'source_plan_snapshot': copy.deepcopy(row.get('source_plan_snapshot')) if kind == 'task' else None,
             })
     item['ai_summary'] = None

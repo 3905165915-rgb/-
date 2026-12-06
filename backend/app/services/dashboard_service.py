@@ -31,9 +31,9 @@ def _build(data, start, end, instant, elder_id=None, shift_id=None, status=None)
     people = {r['id']: r.get('display_name', r['id']) for r in data['users']}
     record_shifts = {r['id']: r.get('shift_id') for r in data['care_records']}
 
-    def within(value, reached=True):
+    def within(value):
         at = stamp(value)
-        return at is not None and lower <= at < upper and (not reached or at <= instant)
+        return at is not None and lower <= at < upper and at <= instant
 
     def matches(row, source_shift=None):
         return (elder_id is None or row.get('elder_id') == elder_id) and (
@@ -56,7 +56,7 @@ def _build(data, start, end, instant, elder_id=None, shift_id=None, status=None)
     groups = {}
     for row in data['care_tasks']:
         groups.setdefault(row.get('occurrence_key') or 'manual:' + row['id'], []).append(row)
-    tasks, scheduled, excluded_future, invalid = [], [], 0, 0
+    tasks, scheduled_by_day, excluded_future, invalid = [], {}, 0, 0
     for group in groups.values():
         replaced = {r.get('replaces_task_id') for r in group}
         leaves = [r for r in group if r['id'] not in replaced]
@@ -69,18 +69,21 @@ def _build(data, start, end, instant, elder_id=None, shift_id=None, status=None)
         if status is not None and status != state:
             continue
         date_value = row.get('scheduled_at') if row.get('occurrence_key') else row.get('due_at') or row.get('created_at')
-        if stamp(date_value) is None:
+        metric_at = stamp(date_value)
+        if metric_at is None:
             invalid += 1
             continue
-        if not within(date_value, reached=False):
+        if not lower <= metric_at < upper:
             continue
         item = brief(row, 'task', status=state, metric_at=date_value, scheduled_at=row.get('scheduled_at'),
                      completed_at=row.get('completed_at'), is_plan_occurrence=bool(row.get('occurrence_key')))
         tasks.append(item)
-        if stamp(date_value) > instant:
+        if metric_at > instant:
             excluded_future += 1
         elif row.get('occurrence_key'):
-            scheduled.append(item)
+            # The report uses fixed UTC+08:00 boundaries, so each day is 24 hours.
+            day_offset = (metric_at - lower).days
+            scheduled_by_day.setdefault(day_offset, []).append(item)
 
     handover_objects = {r['id']: r for r in data['handovers'] if r['status'] in {'submitted', 'received'}
                         and within(r.get('submitted_at'))
@@ -105,18 +108,18 @@ def _build(data, start, end, instant, elder_id=None, shift_id=None, status=None)
             metric_at=row['occurred_at'], assigned_to=rect.get('assigned_to') if rect else None,
             due_at=rect.get('due_at') if rect else None, rectification_id=rect['id'] if rect else None))
 
-    from app.services.memory_service import _view as memory_view
+    from app.services.memory_service import iter_views_from_data
+    memory_rows = (row for row in data['care_memories']
+                   if matches(row, record_shifts.get(row.get('source', {}).get('record_id')))
+                   and within(row['created_at']))
     memories = []
-    for row in data['care_memories']:
-        source_shift = record_shifts.get(row.get('source', {}).get('record_id'))
-        if matches(row, source_shift) and within(row['created_at']):
-            view = memory_view(data, row, at=instant.isoformat())
-            state = ('review_due' if row['status'] == 'confirmed' and view['review_state'] == 'pending'
-                     else 'effective' if view['effective'] else row['status'])
-            if status is None or status == state:
-                memories.append(brief(row, 'memory', status=state, effective=view['effective'],
-                                      review_state=view['review_state'], source_id=row['source']['record_id'],
-                                      metric_at=row['created_at']))
+    for view in iter_views_from_data(data, memory_rows, at=instant.isoformat()):
+        state = ('review_due' if view['status'] == 'confirmed' and view['review_state'] == 'pending'
+                 else 'effective' if view['effective'] else view['status'])
+        if status is None or status == state:
+            memories.append(brief(view, 'memory', status=state, effective=view['effective'],
+                                  review_state=view['review_state'], source_id=view['source']['record_id'],
+                                  metric_at=view['created_at']))
     # Candidate counts come only from the newest longitudinal report per elder.
     latest = {}
     for report in data['elder_impressions']:
@@ -149,17 +152,19 @@ def _build(data, start, end, instant, elder_id=None, shift_id=None, status=None)
                     reviews.append(brief(row, collection, metric_at=row['created_at']))
 
     trends = []
-    day = start
-    while day < end:
-        next_day = day + timedelta(days=1)
-        day_lower, day_upper = bounds(day, next_day)
-        rows = [r for r in scheduled if day_lower <= stamp(r['metric_at']) < day_upper]
+    for day_offset in range((end - start).days):
+        day = start + timedelta(days=day_offset)
+        rows = scheduled_by_day.get(day_offset, [])
         done = [r for r in rows if r['status'] == 'completed']
-        on_time = [r for r in done if stamp(r.get('completed_at')) and stamp(r.get('due_at')) and stamp(r['completed_at']) <= stamp(r['due_at'])]
+        on_time = 0
+        for row in done:
+            completed_at = stamp(row.get('completed_at'))
+            due_at = stamp(row.get('due_at'))
+            if completed_at is not None and due_at is not None and completed_at <= due_at:
+                on_time += 1
         trends.append({'date': day.isoformat(), 'completion': ratio(len(done), len(rows)), 'count': len(rows),
-                       'on_time': len(on_time), 'not_done': sum(r['status'] == 'not_done' for r in rows),
+                       'on_time': on_time, 'not_done': sum(r['status'] == 'not_done' for r in rows),
                        'overdue': sum(r['status'] == 'overdue' for r in rows), 'ids': [r['id'] for r in rows]})
-        day = next_day
     sections = {'tasks': tasks, 'handovers': handovers, 'incidents': incidents,
                 'memories': memories, 'impressions': impressions, 'family': family, 'photo_reviews': reviews}
     if sum(map(len, sections.values())) > 10000:
