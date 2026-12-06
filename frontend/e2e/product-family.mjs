@@ -2,6 +2,7 @@ import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
+import { fillCredentials } from './login.mjs'
 
 const base = process.env.PRODUCT_TEST_URL || 'http://127.0.0.1:5231'
 assert(
@@ -60,11 +61,7 @@ for (const page of [admin, family]) {
 }
 async function login(page, app, username) {
   await page.goto(`${base}/${app}/login`)
-  const details = page.locator('details.credential-login')
-  if (!(await details.evaluate((node) => node.open)))
-    await details.locator('summary').click()
-  await page.locator('input[autocomplete=username]').fill(username)
-  await page.locator('input[autocomplete=current-password]').fill(password)
+  await fillCredentials(page, username, password)
   const response = page.waitForResponse(
     (response) =>
       response.url().includes('/api/v1/auth/login') &&

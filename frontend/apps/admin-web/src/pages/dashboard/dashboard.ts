@@ -1,3 +1,5 @@
+import { statusSegments } from './dashboard-charts'
+
 export interface DateWindow {
   start: string
   end: string
@@ -99,18 +101,7 @@ export function taskArrangementSeries(snapshot: DashboardSnapshot) {
 }
 
 export function taskStatusSegments(snapshot: DashboardSnapshot) {
-  const groups = snapshot.distributions.tasks || []
-  const total = groups.reduce((sum, group) => sum + group.count, 0)
-  let offset = 0
-  return {
-    total,
-    groups: groups.map((group) => {
-      const fraction = total ? group.count / total : 0
-      const segment = { ...group, fraction, offset }
-      offset += fraction
-      return segment
-    }),
-  }
+  return statusSegments(snapshot.distributions.tasks || [])
 }
 export function stamp(value: unknown): number | null {
   if (typeof value !== 'string') return null

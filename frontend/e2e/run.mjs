@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
+import { loginLocalDemo } from './login.mjs'
 
 const base = process.env.DEMO_URL ?? 'http://127.0.0.1:5175'
 const output = resolve(process.env.TEST_OUTPUT ?? 'test-results')
@@ -68,13 +69,7 @@ async function noOverflow(page) {
 }
 async function loginMobile(page, role = 'caregiver') {
   await page.goto(`${base}/mobile/login`)
-  const label = {
-    caregiver: '护理员',
-    supervisor: '护士 / 主管',
-    admin: '管理员',
-    family: '家属',
-  }[role]
-  await page.getByRole('button', { name: new RegExp(label) }).click()
+  await loginLocalDemo(page, role)
 }
 const mobile = await context.newPage()
 await mobile.setViewportSize({ width: 390, height: 844 })
@@ -210,7 +205,7 @@ try {
   await test('同源双端独立身份与移动端草稿刷新恢复', async () => {
     await loginMobile(mobile)
     await admin.goto(`${base}/admin/login`)
-    await admin.getByRole('button', { name: /护士 \/ 主管/ }).click()
+    await loginLocalDemo(admin, 'supervisor')
     await text(admin, '主管')
     await mobile.goto(`${base}/mobile/records/new`)
     await mobile.getByRole('button', { name: '使用演示原文' }).click()
@@ -523,11 +518,11 @@ try {
         route.fulfill({ status, contentType: 'application/json', body: '{}' }),
       )
       await live.goto(new URL('elders', process.env.API_ADMIN_URL).href)
-      await text(live, '服务暂时不可用')
-      assert.equal(await live.getByText('王阿姨').count(), 0)
+      await text(live, '服务暂时无法完成操作')
+      assert.equal(await live.getByText('王爷爷').count(), 0)
       status = 403
       await live.reload()
-      await text(live, '没有访问权限')
+      await text(live, '当前账号无权办理此事项')
       status = 401
       await live.reload()
       await live.waitForURL('**/login')
@@ -716,13 +711,13 @@ try {
       const preview = await context.newPage()
       const root = process.env.PREVIEW_URL
       await preview.goto(`${root}/admin/elders`)
-      await preview.getByRole('button', { name: /护士 \/ 主管/ }).click()
+      await loginLocalDemo(preview, 'supervisor')
       await text(preview, '主管')
       await preview.goto(`${root}/admin/elders`)
       await text(preview, '王爷爷')
       const previewMobile = await context.newPage()
       await previewMobile.goto(`${root}/mobile/records/new`)
-      await previewMobile.getByRole('button', { name: /护理员/ }).click()
+      await loginLocalDemo(previewMobile, 'caregiver')
       await previewMobile.goto(`${root}/mobile/records/new`)
       await previewMobile.getByRole('button', { name: '使用演示原文' }).click()
       await previewMobile.waitForFunction(

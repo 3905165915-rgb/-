@@ -14,7 +14,7 @@ import {
   taskActionAllowed,
   taskPrimaryLabel,
   taskTime,
-} from '../composables/task-presentation'
+} from '@hulao/shared/task-presentation'
 const contextRevision = ref(0)
 function refreshTaskContext() {
   queryClient.invalidateQueries()

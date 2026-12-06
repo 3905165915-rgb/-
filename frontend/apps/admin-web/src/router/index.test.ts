@@ -77,11 +77,22 @@ describe('management and mobile entry recovery', () => {
     const { allowedRoutes } = await import('./access')
     expect(allowedRoutes('supervisor').map((item) => item.path)).not.toContain('/recovery')
   })
-  it.each(['/login', '/403', '/dashboard', '/'])(
-    'takes a caregiver from %s to the mobile app without a redirect loop',
-    async (path) => {
-      await open(path, 'caregiver')
+  it.each([
+    ['/login', 'caregiver'],
+    ['/403', 'caregiver'],
+    ['/dashboard', 'caregiver'],
+    ['/', 'caregiver'],
+    ['/login', 'nurse'],
+  ] as const)(
+    'takes %s for %s to the mobile app without a redirect loop',
+    async (path, role) => {
+      await open(path, role)
       expect(window.location.replace).toHaveBeenCalledWith('/mobile/')
     },
   )
+  it('ends the redirect when the mobile app is missing on a standalone management host', async () => {
+    const router = await open('/mobile/', 'nurse')
+    expect(router.currentRoute.value.path).toBe('/403')
+    expect(window.location.replace).not.toHaveBeenCalled()
+  })
 })

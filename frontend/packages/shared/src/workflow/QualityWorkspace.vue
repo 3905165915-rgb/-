@@ -60,4 +60,8 @@ onBeforeUnmount(()=>epoch++)
     </details>
     <RouterLink :to="{path:'/notifications',query:{elder:context.elder_id}}">到工作收件箱处理待办与复查</RouterLink>
   </section>
+  <section v-else-if="scope.owner?.mode === 'demo'">
+    <h1>质量与安全</h1>
+    <p role="status">连接服务器后，可根据照护记录运行检查并核对结果。</p>
+  </section>
 </template>

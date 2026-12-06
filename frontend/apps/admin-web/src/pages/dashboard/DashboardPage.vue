@@ -13,6 +13,9 @@ import { request } from '../../../../../packages/shared/src/workflow/model'
 import { RefreshCw } from 'lucide-vue-next'
 import { mode, session } from '../../services/data'
 import DemoDashboard from './DemoDashboard.vue'
+import DailyActivityChart from './DailyActivityChart.vue'
+import TaskStatusChart from './TaskStatusChart.vue'
+import { chartColors, taskChartColor, type DailyChartPoint } from './dashboard-charts'
 import WorkInbox from '../../../../../packages/shared/src/workflow/WorkInbox.vue'
 import {
   captureDashboardRequest,
@@ -22,7 +25,6 @@ import {
   dashboardLocation,
   dashboardRowKey,
   defaultWindow,
-  formatRatio,
   formatTime,
   loadDashboardDirectory,
   selectedDashboardRows,
@@ -115,27 +117,40 @@ const selectedTitle = computed(() =>
           ? `${selection.value.key || ''} · 任务安排`
           : `${dashboardLabels[selection.value.section || ''] || '分类'} · ${dashboardGroupLabel(selection.value.section || '', selection.value.key || '')}`,
 )
-const taskSeries = computed(() =>
-  shown.value ? taskArrangementSeries(shown.value) : [],
-)
 const taskSummary = computed(() =>
   shown.value ? taskStatusSegments(shown.value) : { total: 0, groups: [] },
 )
-const taskPeak = computed(() =>
-  Math.max(1, ...taskSeries.value.map((point) => point.count)),
+const taskGroups = computed(() => taskSummary.value.groups.map((group) => ({
+  ...group,
+  label: statusLabels[group.key] || '状态待核实',
+  color: taskChartColor(group.key),
+})))
+const taskSeries = [
+  { key: 'completed', label: '已完成', color: chartColors.completed },
+  { key: 'overdue', label: '已逾期', color: chartColors.overdue },
+  { key: 'other', label: '其他安排', color: chartColors.other },
+]
+const arrangements = computed<DailyChartPoint[]>(() =>
+  shown.value ? taskArrangementSeries(shown.value).map((point) => ({
+    date: point.date,
+    value: point.count,
+    parts: [point.completed, point.overdue, point.count - point.completed - point.overdue],
+    opensDetails: point.count > 0,
+  })) : [],
 )
-const hasPlanTrend = computed(() =>
-  shown.value?.task_trend.some((point) => Number(point.count) > 0),
+const planRates = computed<DailyChartPoint[]>(() =>
+  (shown.value?.task_trend ?? []).map((point) => {
+    const completion = point.completion as { numerator: number; denominator: number; ratio: number | null }
+    return {
+      date: String(point.date),
+      value: completion.ratio === null ? null : completion.ratio * 100,
+      detail: completion.denominator
+        ? `已完成 ${completion.numerator} / ${completion.denominator} 项`
+        : '当日无到期计划',
+      opensDetails: completion.denominator > 0,
+    }
+  }),
 )
-const statusColor = (status: string) =>
-  ({
-    completed: '#209b7b',
-    pending: '#7c68ce',
-    in_progress: '#419fc6',
-    overdue: '#d06562',
-    not_done: '#c39441',
-    cancelled: '#a4a8b5',
-  })[status] || '#8596af'
 function elderNameFallback(row: Row) {
   return typeof row.elder_id === 'string' ? '老人信息' : '未关联老人'
 }
@@ -389,148 +404,37 @@ onBeforeUnmount(() => {
           >
         </button>
       </section>
-      <div class="overview-charts">
-        <section class="chart-section" aria-labelledby="task-summary-title">
-          <h2 id="task-summary-title">任务状态总览</h2>
-          <p>来自当前筛选范围，点击状态查看对应任务。</p>
-          <div v-if="taskSummary.total" class="task-summary-visual">
-            <svg
-              viewBox="0 0 120 120"
-              class="task-donut"
-              role="img"
-              :aria-label="`任务状态分布，共${taskSummary.total}项`"
-            >
-              <circle
-                cx="60"
-                cy="60"
-                r="44"
-                fill="none"
-                stroke="#e9e6f2"
-                stroke-width="13"
-              />
-              <circle
-                v-for="group in taskSummary.groups"
-                :key="group.key"
-                cx="60"
-                cy="60"
-                r="44"
-                fill="none"
-                :stroke="statusColor(group.key)"
-                stroke-width="13"
-                pathLength="100"
-                :stroke-dasharray="`${group.fraction * 100} ${100 - group.fraction * 100}`"
-                :stroke-dashoffset="-group.offset * 100"
-                transform="rotate(-90 60 60)"
-              />
-              <text x="60" y="59" text-anchor="middle" class="donut-total">
-                {{ taskSummary.total }}
-              </text>
-              <text x="60" y="77" text-anchor="middle" class="donut-caption">
-                项任务
-              </text>
-            </svg>
-            <div class="task-legend">
-              <button
-                v-for="group in taskSummary.groups"
-                :key="group.key"
-                type="button"
-                class="legend-button"
-                @click="
-                  choose({
-                    kind: 'distribution',
-                    section: 'tasks',
-                    key: group.key,
-                  })
-                "
-              >
-                <span
-                  class="legend-dot"
-                  :style="{ background: statusColor(group.key) }"
-                />{{ statusLabels[group.key] || '状态待核实'
-                }}<strong>{{ group.count }} 项</strong>
-              </button>
-            </div>
-          </div>
-          <p v-else class="chart-empty">
-            当前范围还没有任务，可调整日期或先安排照护任务。
-          </p>
-        </section>
-        <section class="chart-section" aria-labelledby="activity-title">
-          <h2 id="activity-title">每日任务安排</h2>
-          <p>
-            包含人工与计划任务，按服务时间或截止时间统计；颜色展示当前状态。
-          </p>
-          <div
-            v-if="taskSummary.total"
-            class="activity-chart"
-            :class="{ 'compact-week': taskSeries.length <= 7 }"
-          >
-            <button
-              v-for="point in taskSeries"
-              :key="point.date"
-              type="button"
-              class="activity-point"
-              :disabled="!point.count"
-              :aria-label="`${point.date}：${point.count}项任务，其中已完成${point.completed}项、逾期${point.overdue}项，查看明细`"
-              @click="choose({ kind: 'activity', key: point.date })"
-            >
-              <strong>{{ point.count }}</strong
-              ><span
-                class="activity-bar"
-                :style="{
-                  height: `${point.count ? Math.max(10, (point.count / taskPeak) * 110) : 2}px`,
-                }"
-                ><span
-                  class="activity-complete"
-                  :style="{
-                    height: `${point.count ? (point.completed / point.count) * 100 : 0}%`,
-                  }" /><span
-                  class="activity-overdue"
-                  :style="{
-                    height: `${point.count ? (point.overdue / point.count) * 100 : 0}%`,
-                  }" /></span
-              ><small>{{ point.date.slice(5).replace('-', '/') }}</small>
-            </button>
-          </div>
-          <p v-else class="chart-empty">暂无任务安排，建立任务后会自动统计。</p>
-          <p class="chart-legend">
-            <span class="legend-dot" style="background: #209b7b" />已完成
-            <span class="legend-dot" style="background: #d06562" />逾期
-            <span class="legend-dot" style="background: #7c68ce" />其他安排
-          </p>
-        </section>
+      <div class="overview-charts care-chart-board">
+        <TaskStatusChart
+          description="所选范围内的任务分布，点击状态查看明细。"
+          :total="taskSummary.total"
+          :groups="taskGroups"
+          :selected="selection.kind === 'distribution' && selection.section === 'tasks' ? selection.key : undefined"
+          empty-message="当前范围暂无任务，可调整日期或筛选条件。"
+          @select="choose({ kind: 'distribution', section: 'tasks', key: $event })"
+        />
+        <DailyActivityChart
+          title="每日任务安排"
+          description="按服务或截止日期汇总人工与计划任务，点击有任务的日期查看明细。"
+          kind="bars"
+          :points="arrangements"
+          :series="taskSeries"
+          :selected="selection.kind === 'activity' ? selection.key : undefined"
+          unit="项任务"
+          empty-message="所选日期暂无任务安排。"
+          @select="choose({ kind: 'activity', key: $event })"
+        />
       </div>
-      <section class="chart-section plan-trend" aria-labelledby="plan-trend-title">
-        <h2 id="plan-trend-title">计划服务完成率</h2>
-        <p>仅统计已到服务时间的计划任务，人工任务不计入此完成率。</p>
-        <div v-if="hasPlanTrend" class="trend-chart">
-          <button
-            v-for="point in shown.task_trend"
-            :key="String(point.date)"
-            type="button"
-            class="trend-point"
-            :disabled="!point.count"
-            :class="{
-              selected:
-                selection.kind === 'trend' && selection.key === point.date,
-            }"
-            :aria-label="`${point.date}：完成${formatRatio(point.completion)}，${point.count}项；查看明细`"
-            @click="choose({ kind: 'trend', key: String(point.date) })"
-          >
-            <span class="trend-bar"
-              ><span
-                :style="{
-                  height: `${(point.completion as Row).ratio === null ? 0 : Number((point.completion as Row).ratio) * 100}%`,
-                }" /></span
-            ><strong>{{ formatRatio(point.completion) }}</strong
-            ><small>{{ point.date }}</small
-            ><small>{{ point.count }}项</small>
-          </button>
-        </div>
-        <p v-else class="muted">
-          当前范围没有到服务时间的计划任务，暂无可计算的计划完成率；上方仍展示人工任务安排。
-        </p>
-      </section>
+      <DailyActivityChart
+        title="计划服务完成率"
+        description="按日统计已到服务时间的计划任务，点击有数据的日期查看明细。"
+        kind="rate"
+        :points="planRates"
+        :selected="selection.kind === 'trend' ? selection.key : undefined"
+        unit="%"
+        empty-message="所选日期暂无到期计划，完成率暂不可计算。"
+        @select="choose({ kind: 'trend', key: $event })"
+      />
       <details class="chart-section">
         <summary>查看上一周期对比</summary>
         <div class="filters">
@@ -857,43 +761,6 @@ button {
   border-radius: 16px;
   background: var(--hl-glass-bg);
 }
-.trend-chart {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
-  align-items: end;
-  gap: 8px;
-  min-height: 170px;
-  overflow-x: auto;
-}
-.trend-point {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  min-width: 54px;
-  min-height: 154px;
-  padding: 6px 2px;
-  color: var(--hl-ink, #20282e);
-  background: transparent;
-  border: 0;
-}
-.trend-point strong,
-.trend-point small {
-  font-size: 12px;
-}
-.trend-bar {
-  display: flex;
-  align-items: end;
-  width: min(28px, 80%);
-  height: 80px;
-  background: #edf1f3;
-  border-radius: 3px;
-  overflow: hidden;
-}
-.trend-bar > span {
-  width: 100%;
-  background: #19876b;
-  transition: height 120ms ease;
-}
 .distribution-list {
   display: flex;
   flex-wrap: wrap;
@@ -927,128 +794,6 @@ button {
   grid-column: 1 / -1;
   color: var(--hl-muted, #5f6b73);
 }
-.overview-charts {
-  display: grid;
-  grid-template-columns: 1fr 1.3fr;
-  gap: 16px;
-}
-.overview-charts > section {
-  min-width: 0;
-}
-.task-summary-visual {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  flex-wrap: wrap;
-}
-.task-donut {
-  width: 156px;
-  height: 156px;
-  flex-shrink: 0;
-}
-.donut-total {
-  fill: var(--hl-ink);
-  font-size: 24px;
-  font-weight: 700;
-}
-.donut-caption {
-  fill: var(--hl-muted);
-  font-size: 10px;
-}
-.task-legend {
-  display: grid;
-  gap: 6px;
-  flex: 1;
-  min-width: 110px;
-}
-.legend-button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--hl-ink);
-  background: transparent;
-  border: 1px solid var(--hl-border);
-  text-align: left;
-}
-.legend-button strong {
-  margin-left: auto;
-}
-.legend-dot {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  flex-shrink: 0;
-  border-radius: 50%;
-}
-.activity-chart {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 8px;
-  height: 170px;
-  overflow-x: auto;
-  padding: 8px 0;
-}
-.activity-point {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: end;
-  gap: 5px;
-  min-width: 40px;
-  height: 100%;
-  padding: 4px;
-  border: 0;
-  background: transparent;
-  color: var(--hl-ink);
-}
-.activity-chart.compact-week {
-  gap: 4px;
-}
-.compact-week .activity-point {
-  min-width: 0;
-  padding-inline: 0;
-}
-.compact-week .activity-point small {
-  font-size: 11px;
-  white-space: nowrap;
-}
-.compact-week .activity-bar {
-  width: min(24px, 80%);
-}
-.activity-point:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-.activity-bar {
-  display: flex;
-  flex-direction: column;
-  justify-content: end;
-  width: 28px;
-  flex-shrink: 0;
-  background: #7c68ce;
-  border-radius: 5px 5px 0 0;
-  overflow: hidden;
-}
-.activity-complete {
-  background: #209b7b;
-}
-.activity-overdue {
-  background: #d06562;
-}
-.chart-legend {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
-  font-size: 12px;
-}
-.chart-empty {
-  padding: 20px 0;
-  margin: 0;
-}
-.plan-trend > summary,
 .chart-section > summary {
   cursor: pointer;
   font-weight: 600;
@@ -1059,12 +804,6 @@ button {
 .drilldown:focus {
   outline: 2px solid var(--hl-primary);
   outline-offset: 3px;
-}
-@media (max-width: 900px) {
-  .overview-charts {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
 }
 ul {
   padding: 0;
@@ -1144,11 +883,6 @@ dd {
 @media (max-width: 360px) {
   .metric-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .trend-bar > span {
-    transition: none;
   }
 }
 </style>

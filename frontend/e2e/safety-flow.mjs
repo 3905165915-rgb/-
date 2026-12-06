@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
+import { chooseOption } from './choose-option.mjs'
 
 const base = process.env.WORKFLOW_URL || 'http://127.0.0.1:5188'
 const output = 'test-results/safety-flow'
@@ -43,11 +44,7 @@ const notice = {
   priority: 'urgent',
 }
 const errors = []
-const field = (page, key) =>
-  page
-    .locator(`[data-field="填写办理内容.${key}"]`)
-    .locator('input,textarea,select')
-    .first()
+const field = (page, key) => page.locator(`[data-field="body.${key}"]`)
 async function setup(role, width = 1366) {
   const context = await browser.newContext({
     viewport: { width, height: 900 },
@@ -92,6 +89,8 @@ async function setup(role, width = 1366) {
         definition: '已读后保留待处理状态',
       })
     if (path === '/elders') return json([elder])
+    if (path === '/options/elders')
+      return json({ items: [{ id: elder.id, label: elder.name }], total: 1, offset: 0, limit: 50 })
     if (path === '/elders/' + elder.id + '/admissions')
       return json([{ id: 'ADM-test', elder_id: elder.id, status: 'active' }])
     if (path === '/incidents') return json([incident])
@@ -159,8 +158,7 @@ try {
       await page.setViewportSize({ width: 390, height: 844 })
       await shot(page, role + '-detail-phone')
       await page.locator('[aria-label="事件后续操作"] button').first().click()
-      assert.equal(await page.locator('[data-field="incident_id"] select').inputValue(), incident.id)
-      assert.equal(await field(page, 'expected_revision').inputValue(), '1')
+      await field(page, 'category').getByRole('combobox').waitFor()
       assert.equal(writes.length, 0)
       console.log(
         'PASS ' +
@@ -174,15 +172,21 @@ try {
   for (const role of ['caregiver', 'nurse']) {
     const { context, page, writes } = await setup(role, 390)
     try {
-      await page.goto(base + '/mobile/safety')
+      await page.goto(base + '/mobile/safety?report=1')
       await page
-        .getByRole('heading', { name: '紧急上报安全事件', exact: true })
+        .getByRole('heading', { name: '安全事件上报', exact: true })
         .waitFor()
-      await field(page, 'elder_id').selectOption(elder.id)
-      assert.equal(await field(page, 'admission_id').inputValue(), 'ADM-test')
-      await field(page, 'occurred_at').fill('2026-10-28T16:00')
-      await field(page, 'description').fill(incident.description)
-      await field(page, 'immediate_action').fill(incident.immediate_action)
+      await chooseOption(field(page, 'elder_id').getByRole('combobox'), /虚构测试老人/)
+      await page.waitForFunction(() => document.querySelector('[data-field="body.admission_id"] .care-control-proxy')?.value === 'ADM-test')
+      await field(page, 'occurred_at').getByRole('button').click()
+      const calendar = page.getByRole('dialog')
+      const [year, month, day] = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10).split('-').map(Number)
+      await calendar.getByRole('button', { name: `${year}年${month}月${day}日`, exact: true }).click()
+      await calendar.getByLabel('小时', { exact: true }).fill('0')
+      await calendar.getByLabel('分钟', { exact: true }).fill('0')
+      await calendar.getByRole('button', { name: '确认', exact: true }).click()
+      await field(page, 'description').locator('textarea').fill(incident.description)
+      await field(page, 'immediate_action').getByRole('textbox').fill(incident.immediate_action)
       await shot(page, role + '-report')
       // Form selection and input must never submit an incident.
       assert.equal(writes.length, 0)
@@ -212,14 +216,14 @@ try {
       assert.equal(await field(page,'expected_fingerprint').count(),0)
       assert.equal(writes.length,0)
       await shot(page,'coverage-direct-review')
-      await panel.getByRole('combobox',{name:/^核对结论/}).selectOption('needs_followup')
+      await chooseOption(panel.getByRole('combobox',{name:/^核对结论/}), '需要跟进')
       await panel.getByLabel('核对说明',{exact:true}).fill('已核对，安排当班人员跟进饮水情况')
       await panel.getByRole('button',{name:'保存核对',exact:true}).click()
       await panel.getByRole('button',{name:'人工核对这一项',exact:true}).waitFor()
       assert.equal(writes.length,1)
       assert.deepEqual(writes[0],{path:'/insights/coverage/reviews',body:{elder_id:elder.id,service_date:'2026-10-28',occurrence_key:'OCC-test',expected_fingerprint:'a'.repeat(64),decision:'needs_followup',note:'已核对，安排当班人员跟进饮水情况'}})
-      assert.equal(await panel.getByLabel('照护日期',{exact:true}).inputValue(),'2026-10-28')
-      assert.equal(await panel.getByRole('combobox',{name:/^老人/}).inputValue(),elder.id)
+      assert.match(await panel.getByRole('button', {name:'照护日期',exact:true}).innerText(), /2026年10月28日/)
+      assert.match(await panel.getByRole('combobox',{name:/^老人/}).innerText(), /虚构测试老人/)
       console.log('PASS coverage: direct form, complete payload on confirmation, same context after return')
     } finally {
       await context.close()

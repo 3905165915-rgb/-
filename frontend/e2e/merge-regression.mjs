@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
+import { chooseOption } from './choose-option.mjs'
 const base = process.env.WORKFLOW_URL || 'http://127.0.0.1:5217'
 const output = 'test-results/merge-regression'
 await mkdir(output, { recursive: true })
@@ -245,12 +246,8 @@ try {
         await region.getByLabel('服务内容', { exact: true }).inputValue(),
         '虚构：先询问本人再安排活动',
       )
-      await region
-        .getByRole('combobox', { name: '今日班次', exact: true })
-        .selectOption(shift.id)
-      await region
-        .getByRole('combobox', { name: '负责人', exact: true })
-        .selectOption(staff.id)
+      await chooseOption(region.getByRole('combobox', { name: '今日班次', exact: true }), /^虚构回归班次/)
+      await chooseOption(region.getByRole('combobox', { name: '负责人', exact: true }), staff.display_name)
       await region
         .getByRole('button', { name: '预览安排', exact: true })
         .click()
@@ -399,9 +396,7 @@ try {
       await region
         .getByLabel('未执行说明', { exact: true })
         .fill('虚构：本人表示本次不参加。')
-      await region
-        .getByRole('combobox', { name: /^未执行原因/ })
-        .selectOption('elder_refused')
+      await chooseOption(region.getByRole('combobox', { name: /^未执行原因/ }), '老人拒绝')
       await region
         .getByRole('button', { name: '登记未执行', exact: true })
         .click()

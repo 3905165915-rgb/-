@@ -3,7 +3,6 @@ import SafetyAlertBar from '@hulao/shared/safety-alert'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  Activity,
   ArrowLeftRight,
   BedDouble,
   Bell,
@@ -14,6 +13,7 @@ import {
   ContactRound,
   Files,
   FlaskConical,
+  HandHeart,
   History,
   LayoutDashboard,
   ListChecks,
@@ -144,10 +144,14 @@ function leaveAccount(event: FocusEvent) {
       :aria-hidden="compactNavigation && !navigationOpen || undefined"
       @keydown="navigationKey"
     >
-      <RouterLink :to="homeForRole(auth.role)" class="brand">
-        <span class="brand-mark"
-          ><Activity :size="24" aria-hidden="true"
-        /></span>
+      <RouterLink
+        :to="homeForRole(auth.role)"
+        class="brand"
+        aria-label="护老智交首页"
+      >
+        <span class="brand-mark" aria-hidden="true">
+          <HandHeart :size="24" :stroke-width="1.8" />
+        </span>
         <span class="brand-copy">护老智交<small>护理协作管理</small></span>
       </RouterLink>
       <nav class="side-menu" aria-label="业务导航">
@@ -221,12 +225,12 @@ function leaveAccount(event: FocusEvent) {
           <button
             type="button"
             class="identity-switch"
-            aria-label="切换身份"
-            title="切换身份"
+            aria-label="切换账号"
+            title="切换账号"
             @click="logout"
           >
             <ArrowLeftRight :size="17" aria-hidden="true" /><span
-              >切换身份</span
+              >切换账号</span
             >
           </button>
           <RouterLink

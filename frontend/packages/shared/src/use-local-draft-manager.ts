@@ -1,13 +1,18 @@
-import { computed, onScopeDispose, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import {
   deleteLocalDrafts,
   listLocalDrafts,
   subscribeDraftDeletions,
   storageFailure,
   type LocalDraftRow,
-} from '@hulao/shared'
-import { accountKey, mode, localDraftsClearing } from '../services/data'
-export function useLocalDraftManager() {
+} from './draft-management'
+import type { AppMode } from './session'
+
+export function useLocalDraftManager(
+  mode: AppMode,
+  accountKey: Readonly<Ref<string>>,
+  localDraftsClearing: Ref<boolean>,
+) {
   const open = ref(false)
   const rows = ref<LocalDraftRow[]>([])
   const selected = ref<string[]>([])
@@ -30,22 +35,21 @@ export function useLocalDraftManager() {
     submitted_demo: '演示已提交',
   }
   const rowKey = (row: LocalDraftRow) => JSON.stringify([row.store, row.key])
-  const filtered = computed(() =>
-    rows.value.filter(
+  const filtered = computed(() => {
+    const query = keyword.value.trim().toLowerCase()
+    return rows.value.filter(
       (row) =>
         (!type.value || row.type === type.value) &&
         (!state.value || row.status === state.value) &&
-        (!keyword.value.trim() ||
-          (row.title + row.id)
-            .toLowerCase()
-            .includes(keyword.value.trim().toLowerCase())),
-    ),
-  )
-  const selectedRows = computed(() =>
-    filtered.value.filter(
-      (row) => !row.protected && selected.value.includes(rowKey(row)),
-    ),
-  )
+        (!query || (row.title + row.id).toLowerCase().includes(query)),
+    )
+  })
+  const selectedRows = computed(() => {
+    const selectedKeys = new Set(selected.value)
+    return filtered.value.filter(
+      (row) => !row.protected && selectedKeys.has(rowKey(row)),
+    )
+  })
   const bytes = computed(() =>
     rows.value.reduce((sum, row) => sum + row.bytes, 0),
   )
@@ -58,9 +62,12 @@ export function useLocalDraftManager() {
     error.value = ''
     try {
       rows.value = await listLocalDrafts(mode, accountKey.value)
-      selected.value = selected.value.filter((key) =>
-        rows.value.some((row) => rowKey(row) === key && !row.protected),
-      )
+      if (selected.value.length) {
+        const selectableKeys = new Set(
+          rows.value.filter((row) => !row.protected).map(rowKey),
+        )
+        selected.value = selected.value.filter((key) => selectableKeys.has(key))
+      }
       try {
         estimate.value = (await navigator.storage?.estimate?.())?.usage
       } catch {

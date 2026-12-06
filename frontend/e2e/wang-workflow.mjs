@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
+import { loginSyntheticRole } from './login.mjs'
 
 // Run only against an isolated reset_wang_demo JSON store with mock AI.
 const base = process.env.WORKFLOW_URL || 'http://127.0.0.1:5181'
@@ -12,9 +13,7 @@ await mkdir(output, { recursive: true })
 const browser = await chromium.launch({ headless: true, channel: process.env.BROWSER_CHANNEL || 'msedge' })
 const errors = []
 async function account(role) {
-  const response = await fetch(api + '/auth/demo-login', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role})})
-  assert.equal(response.status,200)
-  const login = await response.json()
+  const login = await loginSyntheticRole(api, role)
   assert.ok(login.user_id.startsWith('SYNTHETIC-'), 'Refuse non-synthetic account')
   return login
 }

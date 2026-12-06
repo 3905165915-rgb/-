@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { canAccess, clearSession, readSession, type Role } from '@hulao/shared'
+import { canAccess, clearSession, readActiveSession, type Role } from '@hulao/shared'
 import { mode, session, queryClient } from '../services/data'
 import { homeForRole, internalRoles, supervisorHiddenPaths } from './access'
 
@@ -38,7 +38,7 @@ const router = createRouter({
           component: () => import('../pages/recovery/RecoveryPage.vue'),
           meta: { roles: ['admin'] },
         },
-        { path: '', redirect: () => homeForRole(readSession()?.role ?? null) },
+        { path: '', redirect: () => homeForRole(readActiveSession(mode)?.role ?? null) },
         {
           path: 'dashboard',
           component: () => import('../pages/dashboard/DashboardPage.vue'),
@@ -116,25 +116,20 @@ const router = createRouter({
   ],
 })
 router.beforeEach((to) => {
-  let current = readSession()
-  if (
-    !current ||
-    current.mode !== mode ||
-    !current.role ||
-    (mode === 'api' && !current.accessToken?.trim())
-  ) {
+  const current = readActiveSession(mode)
+  if (!current) {
     clearSession()
-    current = null
     queryClient.clear()
   }
   session.value = current
+  const role = current?.role
   if (
-    (current?.role === 'caregiver' || current?.role === 'family') &&
+    (role === 'caregiver' || role === 'nurse' || role === 'family') &&
     (to.meta.requiresAuth || ['/login', '/403'].includes(to.path))
   ) {
-    window.location.replace(
-      current.role === 'family' ? '/mobile/family' : '/mobile/',
-    )
+    // A standalone management server can fall back to this app for a mobile URL.
+    if (to.redirectedFrom?.path.startsWith('/mobile/')) return
+    window.location.replace(role === 'family' ? '/mobile/family' : '/mobile/')
     return false
   }
   if (to.meta.requiresAuth && !current) return '/login'

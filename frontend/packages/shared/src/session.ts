@@ -5,6 +5,7 @@ export interface FrontendSession {
   accountKey: string
   userId?: string
   accessToken?: string
+  demoPasswordVerified?: true
   role: Role | null
 }
 const key = 'hulao:session:v2'
@@ -45,6 +46,15 @@ export function readSession(): FrontendSession | null {
   } catch {
     return null
   }
+}
+export function readActiveSession(mode: AppMode): FrontendSession | null {
+  const session = readSession()
+  if (session?.mode !== mode || !session.role) return null
+  const verified =
+    mode === 'api'
+      ? session.accessToken?.trim()
+      : session.demoPasswordVerified === true
+  return verified ? session : null
 }
 export function saveSession(session: FrontendSession) {
   sessionStorage.setItem(key, JSON.stringify(session))

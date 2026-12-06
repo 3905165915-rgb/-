@@ -7,7 +7,7 @@ export function createApiClient(baseURL = '/api/v1') {
   client.interceptors.request.use((config) => {
     const session = readSession()
     if (session?.mode === 'demo') throw new Error('演示身份不能访问真实接口')
-    if (session?.accessToken)
+    if (session?.accessToken && config.url !== '/auth/login')
       config.headers.Authorization = `Bearer ${session.accessToken}`
     if (demoBatch()) config.headers['X-Demo-Batch'] = demoBatch()
     return config
@@ -16,11 +16,19 @@ export function createApiClient(baseURL = '/api/v1') {
   client.interceptors.response.use(
     (response) => { acceptDemoBatch(response.headers['x-demo-batch']); return response },
     (error: unknown) => {
-      if (axios.isAxiosError(error)) acceptDemoBatch(error.response?.headers['x-demo-batch'])
-      if (axios.isAxiosError(error) && error.response?.status === 401) {
-        clearSession()
-        if (typeof window !== 'undefined')
-          window.dispatchEvent(new Event('hulao:unauthorized'))
+      if (!axios.isAxiosError(error)) return Promise.reject(error)
+      acceptDemoBatch(error.response?.headers['x-demo-batch'])
+      if (error.response?.status === 401) {
+        const current = readSession()
+        if (
+          current?.mode === 'api' &&
+          current.accessToken &&
+          error.config?.headers.Authorization === `Bearer ${current.accessToken}`
+        ) {
+          clearSession()
+          if (typeof window !== 'undefined')
+            window.dispatchEvent(new Event('hulao:unauthorized'))
+        }
       }
       return Promise.reject(error)
     },

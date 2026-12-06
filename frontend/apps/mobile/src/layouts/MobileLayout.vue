@@ -100,8 +100,8 @@ function logout() {
         <button
           type="button"
           class="icon-button"
-          title="切换身份"
-          aria-label="切换身份"
+          title="切换账号"
+          aria-label="切换账号"
           @click="logout"
         >
           <ArrowLeftRight :size="19" aria-hidden="true" />

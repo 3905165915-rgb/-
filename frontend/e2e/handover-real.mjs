@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
+import { loginSyntheticRole } from './login.mjs'
 
 const base = process.env.HANDOVER_REAL_URL || 'http://127.0.0.1:5181'
 assert.ok(
@@ -9,13 +10,7 @@ assert.ok(
 )
 const output = 'test-results/handover-real'
 await mkdir(output, { recursive: true })
-const response = await fetch(base + '/api/v1/auth/demo-login', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ role: 'caregiver' }),
-})
-assert.equal(response.status, 200)
-const login = await response.json()
+const login = await loginSyntheticRole(base + '/api/v1', 'caregiver')
 assert.ok(
   login.user_id.startsWith('SYNTHETIC-'),
   'Refuse non-synthetic account',

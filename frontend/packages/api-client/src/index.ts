@@ -78,13 +78,6 @@ export function createApi(baseURL?: string) {
           parseLoginResponse(response.data, 'POST /auth/login'),
         )
     },
-    demoLogin(role: 'admin' | 'supervisor' | 'caregiver' | 'nurse' | 'family') {
-      return client
-        .post<unknown>('/auth/demo-login', { role })
-        .then((response) =>
-          parseLoginResponse(response.data, 'POST /auth/demo-login'),
-        )
-    },
     elders(params?: Record<string, string | number>) {
       return client
         .get<unknown>('/elders', { params })

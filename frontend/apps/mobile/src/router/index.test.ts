@@ -67,7 +67,7 @@ describe('mobile entry and session recovery', () => {
   ])('opens login for fresh %s', async (path) => {
     expect((await open(path)).currentRoute.value.path).toBe('/login')
   })
-  it.each(['admin', 'supervisor', 'caregiver'] as Role[])(
+  it.each(['admin', 'supervisor', 'caregiver', 'nurse'] as Role[])(
     'opens the staff homepage for %s and permits mobile workflows',
     async (role) => {
       const router = await open('/', loginSession(role))
@@ -159,7 +159,7 @@ describe('mobile entry and session recovery', () => {
     expect(paths.indexOf('tasks/new')).toBeGreaterThan(-1)
     expect(paths.indexOf('tasks/new')).toBeLessThan(paths.indexOf('tasks/:id'))
   })
-  it.each(['admin', 'supervisor', 'caregiver'] as Role[])(
+  it.each(['admin', 'supervisor', 'caregiver', 'nurse'] as Role[])(
     'keeps the family route unavailable to %s',
     async (role) => {
       const router = await open('/family', loginSession(role))

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
+import { loginLocalDemo } from './login.mjs'
 
 const base = process.env.DEMO_URL || 'http://127.0.0.1:5175'
 const output = resolve(process.env.UI_OUTPUT || 'test-results/front06')
@@ -22,17 +23,7 @@ async function login(app, width) {
   const page = await context.newPage()
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto(`${base}/${app}/login`)
-  const labels = {
-    caregiver: '护理员',
-    supervisor: '护士 / 主管',
-    admin: '管理员',
-    family: '家属',
-  }
-  await page
-    .getByRole('button', {
-      name: new RegExp(labels[app === 'mobile' ? 'caregiver' : 'supervisor']),
-    })
-    .click()
+  await loginLocalDemo(page, app === 'mobile' ? 'caregiver' : 'supervisor')
   await page
     .locator(app === 'mobile' ? '.mobile-header' : '.admin-sidebar')
     .waitFor()

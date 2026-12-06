@@ -34,7 +34,7 @@ import {
   taskActionAllowed,
   taskPrimaryLabel,
   taskTime,
-} from '../../composables/task-presentation'
+} from '@hulao/shared/task-presentation'
 const route = useRoute()
 const router = useRouter()
 const tasks = useTasks()
